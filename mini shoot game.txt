@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<title>Mini Schietspel – Powerups & Skins</title>
+<style>
+  body { margin: 0; background: #111; color: white; text-align: center; font-family: Arial, sans-serif; }
+  canvas { display: block; margin: auto; background: #222; }
+  button, select { font-size: 18px; padding: 8px 20px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <h1>Mini Schietspel 🚀</h1>
+  <p>Highscore: <span id="highscore">0</span></p>
+
+  <p>Kies je skin:</p>
+  <select id="skin">
+    <option value="cyan_solid">Cyaan (solid)</option>
+    <option value="green_stripes">Groen (stripes)</option>
+    <option value="orange_circles">Oranje (circles)</option>
+    <option value="pink_checker">Roze (checker)</option>
+    <option value="white_gradient">Wit (gradient)</option>
+  </select>
+  <br><br>
+  <button onclick="startGame()">▶ Spelen</button>
+</div>
+
+<canvas id="game" width="400" height="600" style="display:none;"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const menu = document.getElementById("menu");
+
+// ===== GAME VARS =====
+let player, bullets, enemies, powerups;
+let score = 0, level = 1, killsThisLevel = 0;
+let gameOver = false, bgColor = "#222";
+
+// Powerups
+let shieldCount = 0;
+let tripleShotCount = 0;
+let fullAutoCount = 0;
+let fastBulletsCount = 0;
+
+// Powerup animation
+let powerText = "";
+let powerAlpha = 0;
+let powerY = 30;
+
+// Highscore
+let highscore = localStorage.getItem("highscore") || 0;
+document.getElementById("highscore").innerText = highscore;
+
+// Controls
+const keys = {};
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+// ===== START GAME =====
+function startGame(){
+  const skin = document.getElementById("skin").value;
+  menu.style.display = "none";
+  canvas.style.display = "block";
+
+  player = { x:180, y:540, w:40, h:40, speed:11, skin };
+  bullets = []; enemies = []; powerups = [];
+  score = killsThisLevel = 0; level=1; bgColor="#222"; gameOver=false;
+  shieldCount=tripleShotCount=fullAutoCount=fastBulletsCount=0;
+
+  update();
+}
+
+// ===== PLAYER =====
+function movePlayer(){
+  if(keys["ArrowLeft"]) player.x -= player.speed;
+  if(keys["ArrowRight"]) player.x += player.speed;
+  player.x = Math.max(0, Math.min(canvas.width-player.w, player.x));
+}
+
+// ===== SHOOT =====
+function shoot(){
+  const speed = fastBulletsCount>0?16:10;
+  const triple = tripleShotCount>0;
+  if(triple){
+    bullets.push({x:player.x+5,y:player.y,speed});
+    bullets.push({x:player.x+18,y:player.y,speed});
+    bullets.push({x:player.x+31,y:player.y,speed});
+  }else{
+    bullets.push({x:player.x+18,y:player.y,speed});
+  }
+}
+
+document.addEventListener("keydown", e=>{
+  if(e.key===" " && !gameOver) shoot();
+});
+
+// ===== SPAWN =====
+function spawnEnemy(){ enemies.push({x:Math.random()*360,y:-40,w:40,h:40,speed:2+level*0.3}); }
+function spawnPowerup(){
+  const types=["triple","auto","fast","shield","life","score"];
+  powerups.push({x:Math.random()*380,y:-20,w:20,h:20,type:types[Math.floor(Math.random()*types.length)]});
+}
+setInterval(()=>{if(!gameOver) spawnEnemy();},1000);
+setInterval(()=>{if(!gameOver) spawnPowerup();},7000);
+
+// ===== POWERUP ACTIVATION =====
+function activatePower(type){
+  powerAlpha=1; powerY=50;
+  powerText = type==="triple"?"⭐ Triple Shot!":
+              type==="auto"?"⚡ Full Auto!":
+              type==="fast"?"🚀 Fast Bullets!":
+              type==="shield"?"🛡️ Shield!":
+              type==="life"?"❤️ Extra Life!":
+              type==="score"?"💰 Score Boost!":"";
+
+  if(type==="triple") tripleShotCount++;
+  if(type==="auto") fullAutoCount++;
+  if(type==="fast") fastBulletsCount++;
+  if(type==="shield") shieldCount++;
+  if(type==="life") score+=5;
+  if(type==="score") score+=10;
+
+  if(type==="auto"){
+    let auto=setInterval(()=>{
+      if(!keys[" "] || fullAutoCount<=0) clearInterval(auto); else shoot();
+    },120);
+    setTimeout(()=>{ fullAutoCount=Math.max(0,fullAutoCount-1); },5000);
+  }
+  if(type==="triple") setTimeout(()=>{ tripleShotCount=Math.max(0,tripleShotCount-1); },5000);
+  if(type==="fast") setTimeout(()=>{ fastBulletsCount=Math.max(0,fastBulletsCount-1); },5000);
+}
+
+// ===== LEVEL & BG =====
+function checkLevel(){
+  if(killsThisLevel>=10 && level<50){
+    level++; killsThisLevel=0;
+    const colors=["#222","#333","#444","#555","#666","#777","#888","#999","#aaa","#bbb"];
+    bgColor=colors[Math.floor(Math.random()*colors.length)];
+  }
+}
+
+// ===== DRAW PLAYER SKIN =====
+function drawPlayer(){
+  if(player.skin==="cyan_solid"){ ctx.fillStyle="cyan"; ctx.fillRect(player.x,player.y,player.w,player.h);}
+  if(player.skin==="green_stripes"){ 
+    ctx.fillStyle="green"; ctx.fillRect(player.x,player.y,player.w,player.h);
+    ctx.strokeStyle="lime"; for(let i=0;i<player.h;i+=4){ctx.beginPath();ctx.moveTo(player.x,i+player.y);ctx.lineTo(player.x+player.w,i+player.y);ctx.stroke();}
+  }
+  if(player.skin==="orange_circles"){
+    ctx.fillStyle="orange"; ctx.fillRect(player.x,player.y,player.w,player.h);
+    ctx.fillStyle="yellow";
+    for(let i=5;i<player.w;i+=10) for(let j=5;j<player.h;j+=10){ctx.beginPath();ctx.arc(player.x+i,player.y+j,2,0,2*Math.PI);ctx.fill();}
+  }
+  if(player.skin==="pink_checker"){
+    ctx.fillStyle="pink"; ctx.fillRect(player.x,player.y,player.w,player.h);
+    ctx.fillStyle="hotpink";
+    for(let i=0;i<player.w;i+=8) for(let j=0;j<player.h;j+=8){ if((i+j)%16===0) ctx.fillRect(player.x+i,player.y+j,4,4);}
+  }
+  if(player.skin==="white_gradient"){
+    let grad=ctx.createLinearGradient(player.x,player.y,player.x+player.w,player.y+player.h);
+    grad.addColorStop(0,"white"); grad.addColorStop(1,"lightgray");
+    ctx.fillStyle=grad; ctx.fillRect(player.x,player.y,player.w,player.h);
+  }
+}
+
+// ===== GAME LOOP =====
+function update(){
+  if(gameOver) return;
+
+  movePlayer();
+  ctx.fillStyle=bgColor; ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Draw player
+  drawPlayer();
+
+  // Shield visual
+  if(shieldCount>0){
+    ctx.strokeStyle="cyan";
+    ctx.lineWidth=2;
+    ctx.strokeRect(player.x-5,player.y-5,player.w+10,player.h+10);
+  }
+
+  // Bullets
+  ctx.fillStyle="yellow"; bullets.forEach(b=>{b.y-=b.speed; ctx.fillRect(b.x,b.y,4,10);});
+
+  // ===== BULLET VS ENEMY =====
+  bullets = bullets.filter(bullet=>{
+    let hit=false;
+    enemies = enemies.filter(enemy=>{
+      if(bullet.x<enemy.x+enemy.w && bullet.x+4>enemy.x && bullet.y<enemy.y+enemy.h && bullet.y+10>enemy.y){
+        hit=true;
+        score++; killsThisLevel++;
+        checkLevel();
+        return false;
+      }
+      return true;
+    });
+    return !hit && bullet.y>0;
+  });
+
+  // ===== BULLET VS POWERUP =====
+  powerups = powerups.filter(p=>{
+    let collected=false;
+    bullets = bullets.filter(b=>{
+      if(b.x<p.x+p.w && b.x+4>p.x && b.y<p.y+p.h && b.y+10>p.y){
+        activatePower(p.type);
+        collected=true;
+        return false;
+      }
+      return true;
+    });
+    return !collected;
+  });
+
+  // ===== ENEMY COLLISION =====
+  enemies.forEach((e,i)=>{
+    e.y+=e.speed; ctx.fillStyle="red"; ctx.fillRect(e.x,e.y,e.w,e.h);
+
+    if(player.x<e.x+e.w && player.x+player.w>e.x && player.y<e.y+e.h && player.y+player.h>e.y){
+      if(shieldCount>0){ shieldCount--; enemies.splice(i,1); }
+      else endGame();
+    }
+  });
+
+  // ===== POWERUPS POSITION =====
+  powerups.forEach(p=>{
+    p.y+=2;
+    ctx.fillStyle=p.type==="triple"?"yellow":p.type==="auto"?"lime":p.type==="fast"?"orange":p.type==="shield"?"cyan":p.type==="life"?"red":"gold";
+    ctx.fillRect(p.x,p.y,p.w,p.h);
+  });
+
+  // Score & Level
+  ctx.fillStyle="white"; ctx.font="16px Arial";
+  ctx.fillText("Score: "+score,10,20); ctx.fillText("Level: "+level,300,20);
+
+  // Powerup animation
+  if(powerAlpha>0){
+    ctx.globalAlpha=powerAlpha;
+    ctx.font="22px Arial";
+    ctx.fillText(powerText,canvas.width/2-90,powerY);
+    ctx.globalAlpha=1;
+    powerAlpha-=0.01; powerY-=0.3;
+  }
+
+  requestAnimationFrame(update);
+}
+
+// ===== END GAME =====
+function endGame(){
+  gameOver=true;
+  if(score>highscore){ highscore=score; localStorage.setItem("highscore",highscore);}
+  alert("Game Over!\nScore: "+score+"\nLevel: "+level);
+  location.reload();
+}
+</script>
+</body>
+</html>
